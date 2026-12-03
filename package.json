@@ -1,0 +1,13 @@
+{
+  "name": "powermatch",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {"node": ">=24"},
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --experimental-test-coverage --test tests/*.test.ts",
+    "demo": "npm run build && python3 -m http.server --bind 127.0.0.1 --directory dist 8863"
+  }
+}

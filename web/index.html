@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PowerMatch | Capacity planning sandbox</title><meta name="description" content="Rehearse time-limited compute capacity matching against documented virtual offers.">
+<link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script></head>
+<body>
+<header><strong>POWER<span>MATCH</span></strong><span>ADVISORY ONLY / OFFLINE REPLAY</span></header>
+<main>
+  <div class="intro"><p class="kicker">CAPACITY PLANNING SANDBOX</p>
+  <h1>Find a window for flexible compute.</h1>
+  <p>Match a request to declared power and resource limits. See why a window is selected or rejected and how competing holds change the result. Nothing here reserves real capacity or infers available power from the grid.</p></div>
+  <section aria-labelledby="context-title"><h2 id="context-title">Observed regional context</h2>
+    <p>November 2024 hourly renewable share of load for Germany and France, from <a href="https://api.energy-charts.info/">Fraunhofer ISE Energy-Charts</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). These observations are shown after matching and never used as capacity or a forecast.</p>
+    <label>Replay day (UTC)<input type="date" id="day" min="2024-11-01" max="2024-11-29" value="2024-11-15"></label>
+    <div id="context" class="signals" aria-live="polite"><p>Reading public observations…</p></div>
+  </section>
+  <section aria-labelledby="ledger-title"><h2 id="ledger-title">Declare two virtual offers</h2>
+    <p>Enter scenario limits for two unnamed virtual sites; they are your inputs, not reported capacity. Offers cover the replay day and the next day. Limits freeze once you submit a hold; reset the local ledger to change them.</p>
+    <form id="setup">
+      <div class="fields">
+        <label>Germany virtual site power (W)<input required id="de-watts" type="number" min="1" max="10000000"></label>
+        <label>Germany resource units<input required id="de-units" type="number" min="1" max="100000"></label>
+        <label>France virtual site power (W)<input required id="fr-watts" type="number" min="1" max="10000000"></label>
+        <label>France resource units<input required id="fr-units" type="number" min="1" max="100000"></label>
+      </div>
+    </form>
+  </section>
+  <section aria-labelledby="request-title"><h2 id="request-title">Submit an advisory request</h2>
+    <p>Beginning at the selected ledger hour, allocate a continuous run before the deadline. Holds expire by the declared TTL. Reuse the same key to obtain the same recorded decision.</p>
+    <form id="request">
+      <div class="fields">
+        <label>Request key<input id="key" type="text" maxlength="48" required pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,47}" value="job-1"></label>
+        <label>Allowed region<select id="region"><option value="both">Germany or France</option><option value="DE">Germany only</option><option value="FR">France only</option></select></label>
+        <label>Power required (W)<input id="watts" required type="number" min="1" max="10000000"></label>
+        <label>Accelerator units<input id="units" required type="number" min="1" max="100000"></label>
+        <label>As-of hour (UTC)<input id="clock" required type="number" min="0" max="23" value="0"></label>
+        <label>Start no earlier than (UTC hour)<input id="earliest" required type="number" min="0" max="23" value="8"></label>
+        <label>Finish by (UTC hour; 24 = midnight)<input id="deadline" required type="number" min="1" max="24" value="18"></label>
+        <label>Duration (hours)<input id="duration" required type="number" min="1" max="24" value="4"></label>
+        <label>Hold lifetime (hours from as-of)<input id="ttl" required type="number" min="1" max="24" value="8"></label>
+      </div>
+      <button type="submit">Evaluate request</button>
+    </form>
+    <output id="result" role="status" class="result"></output>
+    <div id="options" class="signals"></div>
+  </section>
+  <section aria-labelledby="audit-title"><h2 id="audit-title">Decision history</h2><div id="audit"><p>No requests submitted.</p></div>
+    <div class="actions"><button type="button" id="export" disabled>Download JSON audit</button><button type="button" id="reset">Reset ledger</button></div>
+  </section>
+</main>
+<footer>Planning demonstrator only. No bids, dispatch, purchases or delivery guarantees.</footer>
+</body></html>
