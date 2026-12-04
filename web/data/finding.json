@@ -1,0 +1,35 @@
+{
+  "window": "2024-11-01T00:00:00Z/2024-12-01T00:00:00Z",
+  "hours": 720,
+  "deNegativeHours": 11,
+  "frNegativeHours": 0,
+  "deRenewableShareAbove100Hours": 12,
+  "deShareAbove100AndNegativePriceHours": 2,
+  "spike": {
+    "hourUtc": "2024-11-06T16:00:00Z",
+    "milliEurPerMwh": 820110,
+    "eurPerMwh": "820.11",
+    "deRenewableShare": 12.72,
+    "frMilliEurPerMwh": 128030
+  },
+  "trough": {
+    "hourUtc": "2024-11-25T02:00:00Z",
+    "milliEurPerMwh": -1860,
+    "eurPerMwh": "-1.86",
+    "deRenewableShare": 92.19,
+    "frMilliEurPerMwh": 3320
+  },
+  "dearest4h": {
+    "startUtc": "2024-11-06T15:00:00Z",
+    "endUtc": "2024-11-06T19:00:00Z",
+    "sumMilliEurPerMwh": 2599440,
+    "eurForOneMegawatt": "2599.44"
+  },
+  "cheapest4h": {
+    "startUtc": "2024-11-25T00:00:00Z",
+    "endUtc": "2024-11-25T04:00:00Z",
+    "sumMilliEurPerMwh": -6290,
+    "eurForOneMegawatt": "-6.29"
+  },
+  "method": "A 4-hour block cost for a constant 1 MW draw is the sum of four hourly EUR/MWh prices. Ranking uses that sum only. Renewable share is joined by UTC hour and is not an input."
+}

@@ -1,23 +1,26 @@
 import {DatabaseSync} from "node:sqlite";
-import {newState,submit} from "./matcher.ts";
-import type {Offer, Job, State, Context, Decision} from "./matcher.ts";
+import {newState, submit} from "./matcher.ts";
+import type {PriceBook, Job, Context, Decision} from "./matcher.ts";
 
 export class Ledger {
   db: DatabaseSync;
   constructor(path: string) {
-    this.db=new DatabaseSync(path);
+    this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
-      CREATE TABLE IF NOT EXISTS accepted_offers (
-        id TEXT PRIMARY KEY, declaration TEXT NOT NULL CHECK(json_valid(declaration))
+      CREATE TABLE IF NOT EXISTS planning (
+        id INTEGER PRIMARY KEY CHECK(id=1),
+        ceiling_watts INTEGER NOT NULL CHECK(ceiling_watts>0),
+        book_sha256 TEXT NOT NULL
       ) STRICT;
       CREATE TABLE IF NOT EXISTS requests (
         seq INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, as_of INTEGER NOT NULL,
         fingerprint TEXT NOT NULL, decision TEXT NOT NULL CHECK(json_valid(decision))
       ) STRICT;
       CREATE TABLE IF NOT EXISTS holds (
-        key TEXT PRIMARY KEY REFERENCES requests(key), offer_id TEXT NOT NULL REFERENCES accepted_offers(id),
+        key TEXT PRIMARY KEY REFERENCES requests(key),
+        region TEXT NOT NULL CHECK(region IN ('DE','FR')),
         expires INTEGER NOT NULL, starts INTEGER NOT NULL, ends INTEGER NOT NULL CHECK(ends>starts),
-        watts INTEGER NOT NULL CHECK(watts>0), units INTEGER NOT NULL CHECK(units>0)
+        watts INTEGER NOT NULL CHECK(watts>0), nano_eur INTEGER NOT NULL
       ) STRICT;
       CREATE INDEX IF NOT EXISTS holds_expiry_idx ON holds(expires);
       CREATE TABLE IF NOT EXISTS outbox (
@@ -26,63 +29,63 @@ export class Ledger {
       ) STRICT;
       CREATE INDEX IF NOT EXISTS outbox_pending_idx ON outbox(status,key);`);
   }
-  reserve(offers: Offer[], job: Job, asOf: number, context?: Context): Decision {
+  reserve(book: PriceBook, ceilingWatts: number, bookSha256: string, job: Job, asOf: number, context?: Context): Decision {
+    if (!/^[a-f0-9]{64}$/.test(bookSha256)) throw Error("Price book digest must be a SHA-256 hex string.");
     this.db.exec("BEGIN IMMEDIATE");
     try {
-      const state=newState();
-      const records=this.db.prepare("SELECT key,as_of,fingerprint,decision FROM requests ORDER BY seq").all();
-      for (const item of records) state.audit.push({key:String(item.key),asOf:Number(item.as_of),
-        fingerprint:String(item.fingerprint),decision:JSON.parse(String(item.decision))});
-      state.lastAsOf=state.audit.at(-1)?.asOf??null;
-      const registry=this.db.prepare("SELECT declaration FROM accepted_offers").all()
-        .map(row=>JSON.parse(String(row.declaration)) as Offer);
-      const seen=new Set(offers.map(o=>o.id));
-      // An active hold that was accepted under a different declaration cannot be bypassed
-      // by omitting that offer, then presenting an overlapping replacement for its site.
-      const known=registry.filter(o=>!seen.has(o.id));
-      if(!state.audit.some(e=>e.key===job.key) && known.some(o=>state.audit.some(e=>e.decision.hold?.offer===o.id
-        && e.decision.hold.expires>asOf) && offers.some(next=>next.site===o.site && next.start<o.end && o.start<next.end)))
-        throw Error("An overlapping prior declaration has active holds.");
-      const decision=submit(state,offers,job,asOf,context);
-      if(state.audit.length>records.length){
-        if(Number(this.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE status='pending'").get()?.n)>=100)
+      const state = newState();
+      const plan = this.db.prepare("SELECT ceiling_watts, book_sha256 FROM planning WHERE id=1").get();
+      if (plan && (Number(plan.ceiling_watts) !== ceilingWatts || String(plan.book_sha256) !== bookSha256))
+        throw Error("This ledger is pinned to a different ceiling or price book.");
+      const records = this.db.prepare("SELECT key,as_of,fingerprint,decision FROM requests ORDER BY seq").all();
+      for (const item of records) state.audit.push({
+        key: String(item.key), asOf: Number(item.as_of), fingerprint: String(item.fingerprint),
+        decision: JSON.parse(String(item.decision)),
+      });
+      state.lastAsOf = state.audit.at(-1)?.asOf ?? null;
+      state.ceilingWatts = plan ? Number(plan.ceiling_watts) : null;
+      const decision = submit(state, book, ceilingWatts, job, asOf, context);
+      if (state.audit.length > records.length) {
+        if (Number(this.db.prepare("SELECT COUNT(*) AS n FROM outbox WHERE status='pending'").get()?.n) >= 100)
           throw Error("Decision queue full; drain the local outbox before retry.");
-        const add=this.db.prepare("INSERT OR IGNORE INTO accepted_offers(id,declaration) VALUES (?,?)");
-        for(const offer of offers){
-          const declaration=JSON.stringify(Object.fromEntries(Object.entries(offer).sort(([a],[b])=>a.localeCompare(b))));
-          add.run(offer.id,declaration);
-          if(this.db.prepare("SELECT declaration FROM accepted_offers WHERE id=?").get(offer.id)?.declaration!==declaration)
-            throw Error("Offer ID already recorded with a different declaration.");
-        }
-        const event=state.audit.at(-1)!;
+        if (!plan) this.db.prepare("INSERT INTO planning(id,ceiling_watts,book_sha256) VALUES (1,?,?)").run(ceilingWatts, bookSha256);
+        const event = state.audit.at(-1)!;
         this.db.prepare("INSERT INTO requests(key,as_of,fingerprint,decision) VALUES(?,?,?,?)")
-          .run(job.key,asOf,event.fingerprint,JSON.stringify(decision));
+          .run(job.key, asOf, event.fingerprint, JSON.stringify(decision));
         this.db.prepare("INSERT INTO outbox(key) VALUES(?)").run(job.key);
-        const hold=decision.hold;
-        if(hold)this.db.prepare("INSERT INTO holds VALUES(?,?,?,?,?,?,?)")
-          .run(job.key,hold.offer,hold.expires,hold.start,hold.end,hold.watts,hold.units);
+        const hold = decision.hold;
+        if (hold) this.db.prepare(
+          "INSERT INTO holds(key,region,expires,starts,ends,watts,nano_eur) VALUES(?,?,?,?,?,?,?)")
+          .run(job.key, hold.region, hold.expires, hold.start, hold.end, hold.watts, hold.nanoEur);
       }
       this.db.exec("COMMIT");
       return decision;
-    }catch(e){this.db.exec("ROLLBACK");throw e;}
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
   }
   // Single-process administrative drain. A crash before commit redelivers the same key.
-  // Consumers must deduplicate by key and should never use this to dispatch physical work.
-  deliver(handler:(event:{key:string;decision:Decision})=>void, maximum=20): number{
-    if(!Number.isInteger(maximum)||maximum<1||maximum>20)throw Error("Drain limit must be 1–20.");
+  // Consumers must deduplicate by key and must not dispatch physical work or place a bid.
+  deliver(handler: (event: {key: string; decision: Decision}) => void, maximum = 20): number {
+    if (!Number.isInteger(maximum) || maximum < 1 || maximum > 20) throw Error("Drain limit must be 1–20.");
     this.db.exec("BEGIN IMMEDIATE");
-    try{
-      const pending=this.db.prepare(`SELECT o.key,o.attempts,r.decision FROM outbox o
+    try {
+      const pending = this.db.prepare(`SELECT o.key,o.attempts,r.decision FROM outbox o
         JOIN requests r ON o.key=r.key WHERE o.status='pending' ORDER BY r.seq LIMIT ?`).all(maximum);
-      const mark=this.db.prepare("UPDATE outbox SET status=?,attempts=attempts+1 WHERE key=?");
-      for(const row of pending){
-        let status="done";
-        try{handler({key:String(row.key),decision:JSON.parse(String(row.decision))});}
-        catch{status=Number(row.attempts)>=2?"dead":"pending";}
-        mark.run(status,row.key);
+      const mark = this.db.prepare("UPDATE outbox SET status=?,attempts=attempts+1 WHERE key=?");
+      for (const row of pending) {
+        let status = "done";
+        try { handler({key: String(row.key), decision: JSON.parse(String(row.decision))}); }
+        catch { status = Number(row.attempts) >= 2 ? "dead" : "pending"; }
+        mark.run(status, row.key);
       }
-      this.db.exec("COMMIT");return pending.length;
-    }catch(e){this.db.exec("ROLLBACK");throw e;}
+      this.db.exec("COMMIT");
+      return pending.length;
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
   }
-  close(){this.db.close();}
+  close() { this.db.close(); }
 }

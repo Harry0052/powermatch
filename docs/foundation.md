@@ -1,21 +1,8 @@
 # Foundation decisions
 
-- **Node.js 24**: native executable TypeScript and the Node test runner keep the
-  build dependency-free. Type erasure at build time is not a type-checker.
-- **SQLite** via `node:sqlite`: local storage and serializable writers without a
-  daemon. [better-sqlite3](https://github.com/WiseLibs/better-sqlite3) (MIT)
-  is a mature alternative; avoided the duplicated native binding.
-- **Schema checks**: this fixed two-region replay accepts a small, typed message
-  contract. Checks are fail-closed. [Zod](https://github.com/colinhacks/zod) (MIT)
-  remains a well-known alternative if network-facing schemas expand.
-- **Node tests and coverage**: [Vitest](https://github.com/vitest-dev/vitest)
-  and [fast-check](https://github.com/dubzzz/fast-check) (MIT) are suitable
-  future alternatives for browser and generated cases, but not needed for the
-  current built-in worker and arithmetic tests.
-- **No web service**: [Fastify](https://github.com/fastify/fastify) (MIT) and
-  [OpenTelemetry JS](https://github.com/open-telemetry/opentelemetry-js)
-  (Apache-2.0) would add a server/telemetry surface to a deliberately local
-  project. The exported JSON audit carries provenance.
-- **No dispatch modeling**: [SimPy](https://gitlab.com/team-simpy/simpy)
-  (MIT) and [PyPSA](https://github.com/PyPSA/PyPSA) (MIT) solve different problems.
-  PowerMatch neither simulates a power system nor promises deliverability.
+- **Node.js 24**: native TypeScript stripping and the built-in test runner keep the project free of installed packages. Stripping types is not a type-checker.
+- **SQLite** via `node:sqlite`: one local file and a serializable writer, with no extra native module. The public site does not open a database.
+- **Pinned JSON, not a live call**: the browser reads `web/data/prices.json` and `web/data/context.json` from the same origin. The demo stays static and works from GitHub Pages.
+- **Integer milli-EUR/MWh and integer watts**: the cost sum stays inside `Number.isSafeInteger`. Display code prints the exact nano-EUR remainder.
+- **No marketplace client**: a retail-tariff database such as OpenEI URDB is a real public source, and it was not used. Those schedules are local-time monthly tables, while this replay is a UTC half-open hour in the same window as the renewable-share series. Adding them would not describe DE-LU or France in November 2024.
+- **No dispatch model**. The ledger records a planning hold. It does not clear a market, reserve a feeder, or talk to a provider.

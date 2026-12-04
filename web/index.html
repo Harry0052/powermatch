@@ -1,52 +1,111 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PowerMatch | Capacity planning sandbox</title><meta name="description" content="Rehearse time-limited compute capacity matching against documented virtual offers.">
-<link rel="stylesheet" href="style.css"><script type="module" src="app.js"></script></head>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PowerMatch · Published day-ahead price replay</title>
+<meta name="description" content="Replay a declared electrical draw against published November 2024 day-ahead prices for DE-LU and France. Advisory only.">
+<meta name="theme-color" content="#0e5c4a">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%230e5c4a' width='32' height='32' rx='6'/%3E%3Cpath d='M6 22h4V12h-4zm8 0h4V7h-4zm8 0h4V15h-4z' fill='%23f4f1ea'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
 <body>
-<header><strong>POWER<span>MATCH</span></strong><span>ADVISORY ONLY / OFFLINE REPLAY</span></header>
+<header>
+  <a class="brand" href="#finding">POWER<span>MATCH</span></a>
+  <p>Advisory replay · November 2024 · no bids and no reservations</p>
+</header>
 <main>
-  <div class="intro"><p class="kicker">CAPACITY PLANNING SANDBOX</p>
-  <h1>Find a window for flexible compute.</h1>
-  <p>Match a request to declared power and resource limits. See why a window is selected or rejected and how competing holds change the result. Nothing here reserves real capacity or infers available power from the grid.</p></div>
-  <section aria-labelledby="context-title"><h2 id="context-title">Observed regional context</h2>
-    <p>November 2024 hourly renewable share of load for Germany and France, from <a href="https://api.energy-charts.info/">Fraunhofer ISE Energy-Charts</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>). These observations are shown after matching and never used as capacity or a forecast.</p>
-    <label>Replay day (UTC)<input type="date" id="day" min="2024-11-01" max="2024-11-29" value="2024-11-15"></label>
-    <div id="context" class="signals" aria-live="polite"><p>Reading public observations…</p></div>
+  <section class="hero" id="finding" aria-labelledby="finding-title">
+    <p class="kicker">Published day-ahead prices</p>
+    <h1 id="finding-title">The same four hours were not the same price.</h1>
+    <div class="split">
+      <article>
+        <p class="when">Highest · 6 Nov 2024 · 16:00 UTC</p>
+        <p class="figure">820.11</p>
+        <p class="unit">EUR/MWh · DE-LU</p>
+        <p>Germany's renewable share of load was 12.72%.</p>
+      </article>
+      <article>
+        <p class="when">Lowest · 25 Nov 2024 · 02:00 UTC</p>
+        <p class="figure negative">-1.86</p>
+        <p class="unit">EUR/MWh · DE-LU</p>
+        <p>Germany's renewable share of load was 92.19%.</p>
+      </article>
+    </div>
+    <p class="lead">A constant 1&nbsp;MW draw would have cost <strong>2599.44 EUR</strong> over 15:00–19:00 UTC on 6 November and <strong>-6.29 EUR</strong> over 00:00–04:00 UTC on 25 November. Each figure is the sum of four published hourly prices. It is not a bill: demand charges, taxes and losses are not in the sum.</p>
+    <p>Renewable share was above 100% of German load in 12 hours. The DE-LU price was negative in 2 of those 12 hours, and there were 11 negative hours in the month.</p>
+    <p class="source">Day-ahead prices from <a href="https://api.energy-charts.info/">Energy-Charts</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, attributed to Bundesnetzagentur | SMARD.de. Renewable share from Fraunhofer ISE Energy-Charts, also CC BY 4.0. 720 hourly values are retained from 721 timestamps in each price response. The DE-LU price and the German renewable-share series share a UTC hour and are not the same geography. The share is not an input to the ranking.</p>
   </section>
-  <section aria-labelledby="ledger-title"><h2 id="ledger-title">Declare two virtual offers</h2>
-    <p>Enter scenario limits for two unnamed virtual sites; they are your inputs, not reported capacity. Offers cover the replay day and the next day. Limits freeze once you submit a hold; reset the local ledger to change them.</p>
-    <form id="setup">
-      <div class="fields">
-        <label>Germany virtual site power (W)<input required id="de-watts" type="number" min="1" max="10000000"></label>
-        <label>Germany resource units<input required id="de-units" type="number" min="1" max="100000"></label>
-        <label>France virtual site power (W)<input required id="fr-watts" type="number" min="1" max="10000000"></label>
-        <label>France resource units<input required id="fr-units" type="number" min="1" max="100000"></label>
-      </div>
-    </form>
+
+  <section aria-labelledby="chart-title">
+    <h2 id="chart-title">That month, hour by hour</h2>
+    <p>Choose a UTC day. Green bars above the line are positive EUR/MWh; rust bars below it are negative. The thin row underneath is renewable share of load, on a 0–120% scale. Outlined hours are the month's dearest or cheapest four-hour block when that block falls on the day. Filled hours, after you evaluate, are the planning hold.</p>
+    <label class="date">Replay day (UTC)
+      <input type="date" id="day" min="2024-11-01" max="2024-11-30" value="2024-11-06">
+    </label>
+    <div id="charts" class="charts"><p>Reading the pinned series…</p></div>
   </section>
-  <section aria-labelledby="request-title"><h2 id="request-title">Submit an advisory request</h2>
-    <p>Beginning at the selected ledger hour, allocate a continuous run before the deadline. Holds expire by the declared TTL. Reuse the same key to obtain the same recorded decision.</p>
+
+  <section aria-labelledby="request-title">
+    <h2 id="request-title">Replay a declared draw</h2>
+    <p>The form opens on the dearest four hours. Enter an assumed constant draw in watts — your assumption, not a measured site and not spare capacity — then evaluate. The matcher picks the contiguous window with the lowest published energy cost inside your deadline. A second request can use only the watts your planning ceiling still has free. Nothing is purchased, reserved, or dispatched. The ledger clock only moves forward; reset it to revisit an earlier hour.</p>
+    <div class="actions preset">
+      <button type="button" id="show-dear" class="ghost">Show the dearest 4 hours</button>
+      <button type="button" id="show-cheap" class="ghost">Show the cheapest 4 hours</button>
+    </div>
     <form id="request">
       <div class="fields">
-        <label>Request key<input id="key" type="text" maxlength="48" required pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,47}" value="job-1"></label>
-        <label>Allowed region<select id="region"><option value="both">Germany or France</option><option value="DE">Germany only</option><option value="FR">France only</option></select></label>
-        <label>Power required (W)<input id="watts" required type="number" min="1" max="10000000"></label>
-        <label>Accelerator units<input id="units" required type="number" min="1" max="100000"></label>
-        <label>As-of hour (UTC)<input id="clock" required type="number" min="0" max="23" value="0"></label>
-        <label>Start no earlier than (UTC hour)<input id="earliest" required type="number" min="0" max="23" value="8"></label>
-        <label>Finish by (UTC hour; 24 = midnight)<input id="deadline" required type="number" min="1" max="24" value="18"></label>
-        <label>Duration (hours)<input id="duration" required type="number" min="1" max="24" value="4"></label>
-        <label>Hold lifetime (hours from as-of)<input id="ttl" required type="number" min="1" max="24" value="8"></label>
+        <label>Request key
+          <input id="key" type="text" maxlength="48" required pattern="[A-Za-z0-9][A-Za-z0-9_\-]{0,47}" value="job-1" autocomplete="off">
+        </label>
+        <label>Bidding zones
+          <select id="region">
+            <option value="both">DE-LU or France</option>
+            <option value="DE" selected>DE-LU only</option>
+            <option value="FR">France only</option>
+          </select>
+        </label>
+        <label>Assumed draw (W)
+          <input id="watts" required type="number" min="1" max="10000000" step="1" inputmode="numeric">
+        </label>
+        <label>Planning ceiling (W, optional)
+          <input id="ceiling" type="number" min="1" max="10000000" step="1" inputmode="numeric">
+        </label>
+        <label>As-of hour (UTC)
+          <input id="clock" required type="number" min="0" max="23" step="1" value="15">
+        </label>
+        <label>Start no earlier than (UTC hour)
+          <input id="earliest" required type="number" min="0" max="23" step="1" value="15">
+        </label>
+        <label>Finish by (UTC hour, 24 = midnight)
+          <input id="deadline" required type="number" min="1" max="24" step="1" value="19">
+        </label>
+        <label>Duration (hours)
+          <input id="duration" required type="number" min="1" max="24" step="1" value="4">
+        </label>
+        <label>Planning-hold lifetime (hours)
+          <input id="ttl" required type="number" min="1" max="24" step="1" value="8">
+        </label>
       </div>
-      <button type="submit">Evaluate request</button>
+      <button type="submit" id="evaluate" disabled>Evaluate</button>
     </form>
     <output id="result" role="status" class="result"></output>
     <div id="options" class="signals"></div>
   </section>
-  <section aria-labelledby="audit-title"><h2 id="audit-title">Decision history</h2><div id="audit"><p>No requests submitted.</p></div>
-    <div class="actions"><button type="button" id="export" disabled>Download JSON audit</button><button type="button" id="reset">Reset ledger</button></div>
+
+  <section aria-labelledby="audit-title">
+    <h2 id="audit-title">Decision history</h2>
+    <div id="audit"><p>No requests yet.</p></div>
+    <div class="actions">
+      <button type="button" id="export" disabled>Download JSON audit</button>
+      <button type="button" id="reset" class="ghost">Reset ledger</button>
+    </div>
   </section>
+  <noscript><p>The figures above are the pinned result. Evaluating a draw needs JavaScript; the matcher then runs entirely in your browser.</p></noscript>
 </main>
-<footer>Planning demonstrator only. No bids, dispatch, purchases or delivery guarantees.</footer>
-</body></html>
+<footer>
+  <p>Planning demonstrator. No bids, dispatch, purchases or delivery guarantees. Price data: Bundesnetzagentur | SMARD.de via Energy-Charts.info, CC BY 4.0. Renewable share: Fraunhofer ISE Energy-Charts, CC BY 4.0.</p>
+</footer>
+</body>
+</html>

@@ -1,21 +1,27 @@
-# Architecture and data model
+# Architecture
 
 ```mermaid
 flowchart LR
-  Open["Published country-level observations"] --> Snapshot["Pinned UTC snapshot"]
-  User["Declared virtual offers and jobs"] --> Rules["Deterministic matcher"]
-  Rules --> Advisory["Advisory decision and rejected-option reasons"]
-  Snapshot --> Retrospective["Observed context after decision"]
-  Advisory --> Retrospective
-  Advisory --> Store["Browser session ledger or local SQLite"]
-  Store --> Outbox["Bounded local SQLite outbox"]
+  SMARD["SMARD day-ahead prices via Energy-Charts"] --> Book["Pinned UTC price book"]
+  Charts["Energy-Charts renewable share"] --> Context["Pinned hourly context"]
+  User["Declared draw, ceiling, and window"] --> Match["Deterministic matcher"]
+  Book --> Match
+  Match --> Decision["Lowest published energy cost"]
+  Context --> Retro["Retrospective share, after the decision"]
+  Decision --> Retro
+  Decision --> Ledger["Browser ledger or local SQLite"]
 ```
 
 ```mermaid
 erDiagram
-  ACCEPTED_OFFERS ||--o{ HOLDS : documents
-  REQUESTS ||--o| HOLDS : reserves
-  REQUESTS ||--|| OUTBOX : records
+  PLANNING ||--o{ REQUESTS : pins
+  REQUESTS ||--o| HOLDS : records
+  REQUESTS ||--|| OUTBOX : queues
+  PLANNING {
+    int id PK
+    int ceiling_watts
+    string book_sha256
+  }
   REQUESTS {
     int seq PK
     string key UK
@@ -23,18 +29,14 @@ erDiagram
     string fingerprint
     string decision
   }
-  ACCEPTED_OFFERS {
-    string id PK
-    string declaration
-  }
   HOLDS {
     string key PK
-    string offer_id FK
+    string region
     int expires
     int starts
     int ends
     int watts
-    int units
+    int nano_eur
   }
   OUTBOX {
     string key PK
@@ -43,18 +45,10 @@ erDiagram
   }
 ```
 
-Under SQLite, `BEGIN IMMEDIATE` serializes the decision, audit and outbox write.
-The sequential primary key orders accepted inputs; the unique key handles repeats
-and detects conflicting payloads. The immutable declaration registry fixes
-provenance. An expiry index supports filtering active holds and a status index
-supports bounded outbox scans. The MVP replays the complete ordered decision
-log to preserve audit semantics; replace that scan with validated snapshots
-and indexed active-hold reads before larger workloads.
+The price book is a pinned array of integer milli-EUR/MWh, one per UTC hour, for DE-LU and France. A request names a draw in watts, a half-open UTC window, a duration, and the zones it may use. The matcher scans every contiguous run that fits the deadline and the book, rejects a run whose hours would push the planning ceiling over, and keeps the lowest sum of `price × watts`. Equal sums keep the earlier start, then DE before FR.
 
-Queue delivery is at least once after interruption and carries the same key.
-Consumers must be idempotent and must not perform physical actions. Pending
-work is bounded to 100 events and drains in batches up to 20. After three
-local handler failures an item is dead-lettered. Stale new ledger times
-are rejected; a delayed duplicate can retrieve its original answer. The browser
-uses synchronous in-memory state and a JSON audit export; SQLite is for offline
-integration and concurrency verification, not wired to the public site.
+Renewable share is read only after that choice, and only when the snapshot covers the same hours. The browser shows it as a retrospective mean.
+
+Under SQLite, `BEGIN IMMEDIATE` serializes the decision, the audit row, and the outbox insert. The planning row freezes the ceiling and the price-book digest on the first decision. Pending outbox rows are capped at 100 and drain in batches of at most 20. A handler that throws three times dead-letters the row. Delivery is at least once and carries the same key; a consumer must be idempotent and must not place a bid or start electrical work.
+
+The public site uses the in-memory ledger and a JSON audit. SQLite is for the local concurrency check, not the Pages deployment. The static files use relative URLs so the same build works at `/` and at `/powermatch/`.

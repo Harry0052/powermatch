@@ -6,3 +6,4 @@ Keep public releases static and browser-only. Preserve the distinction among
 user-declared limits, actual historical observations, and computed decisions.
 Use integer watts and UTC half-open windows. Do not introduce network clearing,
 dispatch, payments, real facility-level capacity or actual reservation behavior.
+Price inputs are the pinned public series only. Do not add authored capacity offers.
